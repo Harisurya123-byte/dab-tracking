@@ -3,8 +3,8 @@
 Count your dabs from a webcam. Stand in front of the camera and dab:
 a **full dab** is one arm snapped straight out diagonally upward while the
 other folds across your face, and a **half dab** is both arms swiping fast
-to the same side. Every good one pops a **HUSS** next to the hand that made
-the move and plays a sound.
+to the same side. Every good one pops two **HUSS** texts, one next to
+each hand, and plays a sound.
 
 Pose detection uses Google's MediaPipe Pose Landmarker (shoulders, elbows
 and wrists). The detection rules are plain geometry plus a wrist-speed
@@ -46,12 +46,12 @@ the camera, improve the light, and step back.
 
 ## What you see
 
-- A **HUSS** popup next to the hand that made the move, each in its own
-  colour, tilt and size. It floats up and fades after about two seconds, and
+- Two **HUSS** popups per dab, one next to each hand, each in its own
+  colour, tilt and size. They float up and fade after about two seconds, and
   quick successive dabs stack up their own popups.
-- A **skeleton overlay**: yellow dots on your nose, shoulders, elbows
-  and wrists, connected by lines, always on. If the dots are not
-  following your arms, tracking is failing (usually framing or light)
+- A **skeleton overlay**: a white dot on your nose and yellow dots on
+  your shoulders, elbows and wrists, connected by lines, always on.
+  If the dots are not following your arms, tracking is failing (usually framing or light)
   and no dab can count until they do.
 - A green **framing guide box** inset from the edges, plus clear
   warnings: **TOO CLOSE - step back until head + both hands fit with

@@ -158,13 +158,23 @@ class Overlay:
     popups: list = field(default_factory=list)
     _colour_idx: int = 0
 
-    def add_popup(self, text: str, wrist: Point, now: float) -> None:
+    def add_popup(self, text: str, wrist: Point, now: float,
+                  dx: float = 0.0, dy: float = 0.0) -> None:
         colour = POPUP_COLOURS[self._colour_idx % len(POPUP_COLOURS)]
         self._colour_idx += 1
         self.popups.append(Popup(
-            text=text, x=wrist.x, y=wrist.y, born=now, colour=colour,
+            text=text, x=wrist.x + dx, y=wrist.y + dy, born=now, colour=colour,
             tilt_deg=random.uniform(-14, 14), scale=random.uniform(1.6, 2.4),
         ))
+
+    def add_huss_pair(self, left_wrist: Point, right_wrist: Point,
+                      now: float) -> None:
+        """Two HUSS popups per dab, one at each hand. Each call advances
+        the colour cycle and randomises tilt/scale, and the second popup
+        is nudged slightly so the pair never perfectly overlaps even
+        when the wrists land close together (half dab)."""
+        self.add_popup("HUSS", left_wrist, now)
+        self.add_popup("HUSS", right_wrist, now, dx=0.03, dy=-0.02)
 
     def draw(self, frame, now: float) -> None:
         h, w = frame.shape[:2]
@@ -238,7 +248,7 @@ def draw_skeleton(frame, pose: Pose) -> None:
         cv2.circle(frame, _px(frame, point), 7, (0, 255, 255), -1, cv2.LINE_AA)
         cv2.circle(frame, _px(frame, point), 7, (0, 0, 0), 1, cv2.LINE_AA)
     if pose.nose is not None:
-        cv2.circle(frame, _px(frame, pose.nose), 7, (255, 0, 255), -1, cv2.LINE_AA)
+        cv2.circle(frame, _px(frame, pose.nose), 7, (255, 255, 255), -1, cv2.LINE_AA)
         cv2.circle(frame, _px(frame, pose.nose), 7, (0, 0, 0), 1, cv2.LINE_AA)
 
 
@@ -328,11 +338,9 @@ def main() -> int:
                 dab_side = full_dab_side(pose)
                 events: list[DabEvent] = tracker.update(pose, now)
                 for event in events:
-                    wrist = pose.left_wrist if (
-                        event.kind == "full" and event.side == "left"
-                        or event.kind == "half" and event.side == "left"
-                    ) else pose.right_wrist
-                    overlay.add_popup("HUSS", wrist, now)
+                    # Two HUSS popups per dab (one at each hand), but the
+                    # sound and counter still fire once per dab.
+                    overlay.add_huss_pair(pose.left_wrist, pose.right_wrist, now)
                     sounds.play_next()
                     print(f"{event.kind.upper()} DAB ({event.side}) "
                           f"speed {event.speed:.1f}  |  full {tracker.full_count}  "
