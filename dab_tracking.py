@@ -248,7 +248,7 @@ def draw_skeleton(frame, pose: Pose) -> None:
         cv2.circle(frame, _px(frame, point), 7, (0, 255, 255), -1, cv2.LINE_AA)
         cv2.circle(frame, _px(frame, point), 7, (0, 0, 0), 1, cv2.LINE_AA)
     if pose.nose is not None:
-        cv2.circle(frame, _px(frame, pose.nose), 7, (255, 0, 0), -1, cv2.LINE_AA)
+        cv2.circle(frame, _px(frame, pose.nose), 7, (190, 119, 0), -1, cv2.LINE_AA)  # ocean blue (BGR)
         cv2.circle(frame, _px(frame, pose.nose), 7, (0, 0, 0), 1, cv2.LINE_AA)
 
 
