@@ -49,7 +49,7 @@ the camera, improve the light, and step back.
 - Two **HUSS** popups per dab, one next to each hand, each in its own
   colour, tilt and size. They float up and fade after about two seconds, and
   quick successive dabs stack up their own popups.
-- A **skeleton overlay**: a white dot on your nose and yellow dots on
+- A **skeleton overlay**: a blue dot on your nose and yellow dots on
   your shoulders, elbows and wrists, connected by lines, always on.
   If the dots are not following your arms, tracking is failing (usually framing or light)
   and no dab can count until they do.
