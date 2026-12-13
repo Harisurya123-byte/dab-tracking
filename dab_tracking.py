@@ -3,7 +3,7 @@ dab_tracking.py - Dab Tracking (camera app).
 
 Live camera app built on MediaPipe Pose Landmarker + OpenCV:
 
-    python dab_tracking.py [--min-speed 3] [--half-min-speed 2]
+    python dab_tracking.py [--min-speed 2] [--half-min-speed 1.4]
                            [--camera 0] [--debug]
 
 Press Q or Escape to quit.
@@ -39,7 +39,7 @@ try:
 except ImportError:  # pragma: no cover - friendly message for a bare venv
     sys.exit("mediapipe is not installed. Run:  pip install -r requirements.txt")
 
-from dabs import DabEvent, DabTracker, Point, Pose
+from dabs import DabEvent, DabTracker, Point, Pose, dab_diagnostics, full_dab_side
 
 MODEL_URL = (
     "https://storage.googleapis.com/mediapipe-models/pose_landmarker/"
@@ -147,7 +147,7 @@ class Popup:
     tilt_deg: float
     scale: float
 
-    LIFETIME = 1.0
+    LIFETIME = 1.8
 
     def age(self, now: float) -> float:
         return now - self.born
@@ -163,7 +163,7 @@ class Overlay:
         self._colour_idx += 1
         self.popups.append(Popup(
             text=text, x=wrist.x, y=wrist.y, born=now, colour=colour,
-            tilt_deg=random.uniform(-14, 14), scale=random.uniform(1.1, 1.9),
+            tilt_deg=random.uniform(-14, 14), scale=random.uniform(1.6, 2.4),
         ))
 
     def draw(self, frame, now: float) -> None:
@@ -175,9 +175,9 @@ class Overlay:
             alpha = max(0.0, 1.0 - t)
             # Tilted text: render on a small patch, rotate it, blend it in.
             font = cv2.FONT_HERSHEY_SIMPLEX
-            (tw, th), _ = cv2.getTextSize(p.text, font, p.scale, 3)
+            (tw, th), _ = cv2.getTextSize(p.text, font, p.scale, 4)
             patch = np.zeros((th + 24, tw + 24, 3), dtype=np.uint8)
-            cv2.putText(patch, p.text, (12, th + 8), font, p.scale, p.colour, 3,
+            cv2.putText(patch, p.text, (12, th + 8), font, p.scale, p.colour, 4,
                         cv2.LINE_AA)
             centre = (patch.shape[1] / 2, patch.shape[0] / 2)
             rot = cv2.getRotationMatrix2D(centre, p.tilt_deg, 1.0)
@@ -224,7 +224,7 @@ def draw_speed_meter(frame, tracker: DabTracker) -> None:
     cv2.rectangle(frame, (x0, y0), (x0 + filled, y0 + bar_h), colour, -1)
     tick_x = x0 + int(bar_w * tracker.min_speed / max_scale)
     cv2.line(frame, (tick_x, y0 - 5), (tick_x, y0 + bar_h + 5), (255, 255, 255), 2)
-    cv2.putText(frame, f"wrist speed {speed:.1f} / {tracker.min_speed:.0f} needed",
+    cv2.putText(frame, f"wrist speed {speed:.1f} / {tracker.min_speed:.1f} needed",
                 (x0, y0 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 1,
                 cv2.LINE_AA)
 
@@ -235,12 +235,12 @@ def draw_speed_meter(frame, tracker: DabTracker) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Dab Tracking - count dabs from your webcam.")
-    ap.add_argument("--min-speed", type=float, default=3.0,
-                    help="full-dab wrist speed, shoulder-widths/sec (default 3)")
-    ap.add_argument("--half-min-speed", type=float, default=2.0,
-                    help="half-dab swipe speed, shoulder-widths/sec (default 2)")
+    ap.add_argument("--min-speed", type=float, default=2.0,
+                    help="full-dab wrist speed, shoulder-widths/sec (default 2)")
+    ap.add_argument("--half-min-speed", type=float, default=1.4,
+                    help="half-dab swipe speed, shoulder-widths/sec (default 1.4)")
     ap.add_argument("--debug", action="store_true",
-                    help="print sweep direction/distance/speed vs thresholds")
+                    help="print speeds vs thresholds and draw pose diagnostics on the video")
     ap.add_argument("--camera", type=int, default=0, help="camera index (default 0)")
     args = ap.parse_args()
 
@@ -270,7 +270,6 @@ def main() -> int:
             dab_side = None
             if result.pose_landmarks:
                 pose = pose_from_landmarks(result.pose_landmarks[0])
-                from dabs import full_dab_side
                 dab_side = full_dab_side(pose)
                 events: list[DabEvent] = tracker.update(pose, now)
                 for event in events:
@@ -285,6 +284,17 @@ def main() -> int:
                           f"half {tracker.half_count}")
                 draw_hand_brackets(frame, pose, dab_side)
                 if args.debug:
+                    diag = dab_diagnostics(pose)
+                    fh = frame.shape[0]
+                    cv2.putText(frame, diag["summary"], (16, fh - 84),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 255, 255), 2,
+                                cv2.LINE_AA)
+                    cv2.putText(frame,
+                                f"peak L {tracker.left_peak_speed:.1f}  "
+                                f"R {tracker.right_peak_speed:.1f}  "
+                                f"(full needs {tracker.min_speed:.1f})",
+                                (16, fh - 60), cv2.FONT_HERSHEY_SIMPLEX, 0.6,
+                                (0, 255, 255), 2, cv2.LINE_AA)
                     print(f"debug: L speed {tracker.left_speed:.2f}  "
                           f"R speed {tracker.right_speed:.2f}  "
                           f"(full needs {tracker.min_speed:.2f}, "

@@ -96,13 +96,13 @@ def _angle_at(vertex: Point, a: Point, b: Point) -> float:
 # --------------------------------------------------------------------------
 
 # Tuning constants (in shoulder-width units unless noted).
-STRAIGHT_ELBOW_MIN_DEG = 150.0   # elbow angle for an arm to count as straight
-STRAIGHT_RISE_MIN = 0.45         # wrist must be this far above the shoulder
-STRAIGHT_REACH_MIN = 0.45        # ... and this far out to the side
-DIAGONAL_MIN_DEG = 15.0          # diagonal-up angle above the horizontal
-DIAGONAL_MAX_DEG = 75.0
-FOLDED_FACE_MAX_DIST = 0.90      # folded wrist within this of the face point
-FOLDED_ELBOW_DROP_MIN = 0.20     # folded elbow hangs below its shoulder
+STRAIGHT_ELBOW_MIN_DEG = 135.0   # elbow angle for an arm to count as straight
+STRAIGHT_RISE_MIN = 0.32         # wrist must be this far above the shoulder
+STRAIGHT_REACH_MIN = 0.32        # ... and this far out to the side
+DIAGONAL_MIN_DEG = 8.0          # diagonal-up angle above the horizontal
+DIAGONAL_MAX_DEG = 82.0
+FOLDED_FACE_MAX_DIST = 1.15      # folded wrist within this of the face point
+FOLDED_ELBOW_DROP_MIN = 0.05     # folded elbow hangs below its shoulder
 
 
 def _arm_is_straight_and_up(pose: Pose, side: str) -> bool:
@@ -176,6 +176,28 @@ def is_full_dab(pose: Pose) -> bool:
     return full_dab_side(pose) is not None
 
 
+def dab_diagnostics(pose: Pose) -> dict:
+    """Per-condition pass/fail for a pose, for on-screen self-diagnosis."""
+    straight = {side: _arm_is_straight_and_up(pose, side) for side in ("left", "right")}
+    folded = {side: _arm_is_folded_across_face(pose, side) for side in ("left", "right")}
+    side = full_dab_side(pose)
+    def yn(b):
+        return "Y" if b else "N"
+    summary = (
+        f"straight L:{yn(straight['left'])} R:{yn(straight['right'])}  "
+        f"folded L:{yn(folded['left'])} R:{yn(folded['right'])}  "
+        f"pose:{side or '-'}"
+    )
+    return {
+        "straight_left": straight["left"],
+        "straight_right": straight["right"],
+        "folded_left": folded["left"],
+        "folded_right": folded["right"],
+        "pose_side": side,
+        "summary": summary,
+    }
+
+
 # --------------------------------------------------------------------------
 # Speed + stateful tracking
 # --------------------------------------------------------------------------
@@ -214,17 +236,20 @@ class DabTracker:
     ``right_speed`` expose the latest wrist speeds for a UI meter.
     """
 
-    min_speed: float = 3.0        # full dab, shoulder-widths / sec
-    half_min_speed: float = 2.0   # half dab, shoulder-widths / sec
+    min_speed: float = 2.0        # full dab, shoulder-widths / sec
+    half_min_speed: float = 1.4   # half dab, shoulder-widths / sec
     half_min_distance: float = 1.0 / 3.0  # per wrist, in shoulder widths
     rearm_time: float = 0.15      # seconds out of pose before re-arming
     sweep_window: float = 0.6     # seconds a half-dab sweep may take
+    peak_window: float = 0.45     # seconds of wrist-speed history judged on pose entry
 
     full_count: int = 0
     half_count: int = 0
     too_slow: bool = False
     left_speed: float = 0.0
     right_speed: float = 0.0
+    left_peak_speed: float = 0.0
+    right_peak_speed: float = 0.0
 
     _prev: Optional[_PrevFrame] = field(default=None, repr=False)
     _armed: bool = field(default=True, repr=False)
@@ -233,6 +258,7 @@ class DabTracker:
     # Half-dab sweep baseline: where both wrists started, and when.
     _sweep_start: Optional[_PrevFrame] = field(default=None, repr=False)
     _last_full_at: Optional[float] = field(default=None, repr=False)
+    _speed_history: list = field(default_factory=list, repr=False)
 
     # -- internal helpers ---------------------------------------------------
 
@@ -278,7 +304,7 @@ class DabTracker:
             and abs(dx_right) >= self.half_min_distance
         )
         mostly_horizontal = (
-            abs(dx_left) > 1.5 * abs(dy_left) and abs(dx_right) > 1.5 * abs(dy_right)
+            abs(dx_left) > 1.2 * abs(dy_left) and abs(dx_right) > 1.2 * abs(dy_right)
         )
         if not (same_direction and far_enough and mostly_horizontal):
             return None
@@ -302,6 +328,14 @@ class DabTracker:
     def update(self, pose: Pose, timestamp: float) -> list[DabEvent]:
         events: list[DabEvent] = []
         self.left_speed, self.right_speed = self._speeds(pose, timestamp)
+        # Peak wrist speed over the recent window: by the frame the pose
+        # becomes valid the wrist has usually arrived and decelerated, so
+        # judging that single frame reads real snaps as 'too slow'.
+        self._speed_history.append((timestamp, self.left_speed, self.right_speed))
+        cutoff = timestamp - self.peak_window
+        self._speed_history = [h for h in self._speed_history if h[0] >= cutoff]
+        self.left_peak_speed = max((h[1] for h in self._speed_history), default=0.0)
+        self.right_peak_speed = max((h[2] for h in self._speed_history), default=0.0)
 
         side = full_dab_side(pose)
         in_pose = side is not None
@@ -318,9 +352,10 @@ class DabTracker:
 
         if in_pose and not self._in_pose:
             # Edge: the pose has just been entered.  Judge the snap by the
-            # speed of the straight arm's wrist right now.
+            # straight arm's PEAK wrist speed over the recent window, not
+            # the (already decelerated) speed on this exact frame.
             assert side is not None
-            snap_speed = self.left_speed if side == "left" else self.right_speed
+            snap_speed = self.left_peak_speed if side == "left" else self.right_peak_speed
             if self._armed:
                 if snap_speed >= self.min_speed:
                     events.append(

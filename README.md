@@ -33,7 +33,7 @@ Press **Q** or **Escape** to quit.
 ## What you see
 
 - A **HUSS** popup next to the hand that made the move, each in its own
-  colour, tilt and size. It floats up and fades after about a second, and
+  colour, tilt and size. It floats up and fades after about two seconds, and
   quick successive dabs stack up their own popups.
 - **Corner-bracket boxes** around each hand. The straight arm's hand turns
   **gold** while you are holding a full dab.
@@ -46,12 +46,14 @@ Press **Q** or **Escape** to quit.
 ## The rules
 
 - **Full dab** - straight arm diagonally up, other arm folded across the
-  face, and the straight arm's wrist has to arrive fast: **3 shoulder
-  widths per second** by default. Speed is measured relative to your
+  face, and the straight arm's wrist has to arrive fast: **2 shoulder
+  widths per second** by default, judged by the wrist's *peak* speed in
+  the moment before the pose lands (by the landing frame itself your
+  wrist has already decelerated). Speed is measured relative to your
   shoulders, so walking or leaning does not count. You must drop out of
   the pose briefly before the next dab can count.
 - **Half dab** - both wrists swipe to the same side, each moving about a
-  third of a shoulder width, at **2 shoulder widths per second** by
+  third of a shoulder width, at **1.4 shoulder widths per second** by
   default. If the swipe ends in a full dab pose, a full dab counts
   instead. Swiping back counts again; dropping your arms after a full
   dab does not (that is vertical, not a swipe).
@@ -64,10 +66,10 @@ python dab_tracking.py [--min-speed N] [--half-min-speed N] [--camera N] [--debu
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `--min-speed` | `3` | Full-dab wrist speed, in shoulder widths per second |
-| `--half-min-speed` | `2` | Half-dab swipe speed, in shoulder widths per second |
+| `--min-speed` | `2` | Full-dab wrist speed, in shoulder widths per second |
+| `--half-min-speed` | `1.4` | Half-dab swipe speed, in shoulder widths per second |
 | `--camera` | `0` | Camera index |
-| `--debug` | off | Print wrist speeds and sweep values against their thresholds |
+| `--debug` | off | Print speeds vs thresholds, and draw live pose diagnostics (straight/folded per side, peak speeds) on the video |
 
 ## Sound
 
