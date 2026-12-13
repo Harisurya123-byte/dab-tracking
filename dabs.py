@@ -9,7 +9,9 @@ unit-tested with synthetic poses.
 Concepts
 --------
 * A *full dab*: one arm snaps straight out, diagonally upward, while the
-  other arm folds across the face.
+  other arm folds across the face.  A looser fallback shape (one wrist
+  clearly up and out, the other up at the face, elbow angles ignored)
+  also counts, because webcam pose tracking of a fast dab is imperfect.
 * A *half dab*: both arms swipe fast to the same side (left or right).
   If the swipe ends in a full-dab pose, a full dab is counted instead.
 * Speeds are measured *relative to the shoulders*, in shoulder-widths per
@@ -96,13 +98,22 @@ def _angle_at(vertex: Point, a: Point, b: Point) -> float:
 # --------------------------------------------------------------------------
 
 # Tuning constants (in shoulder-width units unless noted).
-STRAIGHT_ELBOW_MIN_DEG = 135.0   # elbow angle for an arm to count as straight
-STRAIGHT_RISE_MIN = 0.32         # wrist must be this far above the shoulder
-STRAIGHT_REACH_MIN = 0.32        # ... and this far out to the side
-DIAGONAL_MIN_DEG = 8.0          # diagonal-up angle above the horizontal
-DIAGONAL_MAX_DEG = 82.0
-FOLDED_FACE_MAX_DIST = 1.15      # folded wrist within this of the face point
-FOLDED_ELBOW_DROP_MIN = 0.05     # folded elbow hangs below its shoulder
+# Deliberately forgiving: a real dab in a real room, tracked by a laptop
+# webcam, rarely produces textbook geometry.  The speed check (and the
+# requirement that the *other* wrist be up at the face) is what stops
+# ordinary arm movements from counting.
+STRAIGHT_ELBOW_MIN_DEG = 120.0   # elbow angle for an arm to count as straight
+STRAIGHT_RISE_MIN = 0.25         # wrist must be this far above the shoulder
+STRAIGHT_REACH_MIN = 0.25        # ... and this far out to the side
+DIAGONAL_MIN_DEG = 5.0           # diagonal-up angle above the horizontal
+DIAGONAL_MAX_DEG = 85.0
+FOLDED_FACE_MAX_DIST = 1.30      # folded wrist within this of the face point
+FOLDED_ELBOW_DROP_MIN = 0.0      # folded elbow at/below its shoulder (no real drop needed)
+# Fallback shape (elbow angle ignored): one wrist clearly up and out while
+# the other wrist is up at the face.  Catches dabs where the pose model
+# bends the 'straight' elbow or loses the folded arm's exact shape.
+FALLBACK_RISE_MIN = 0.35
+FALLBACK_REACH_MIN = 0.30
 
 
 def _arm_is_straight_and_up(pose: Pose, side: str) -> bool:
@@ -158,16 +169,54 @@ def _arm_is_folded_across_face(pose: Pose, side: str) -> bool:
     return True
 
 
+def _arm_is_raised_and_out(pose: Pose, side: str) -> bool:
+    """Fallback 'straight arm': wrist clearly above shoulder level and out
+    to its own side.  Elbow angle is ignored - webcam pose models often
+    bend a genuinely straight arm, especially at the edge of the frame."""
+    if side == "left":
+        shoulder, wrist = pose.left_shoulder, pose.left_wrist
+        outward_sign = 1.0 if pose.left_shoulder.x >= pose.shoulder_centre.x else -1.0
+    else:
+        shoulder, wrist = pose.right_shoulder, pose.right_wrist
+        outward_sign = 1.0 if pose.right_shoulder.x >= pose.shoulder_centre.x else -1.0
+    sw = pose.shoulder_width
+    if sw < 1e-6:
+        return False
+    dx = (wrist.x - shoulder.x) * outward_sign
+    dy_up = shoulder.y - wrist.y
+    return dy_up >= FALLBACK_RISE_MIN * sw and dx >= FALLBACK_REACH_MIN * sw
+
+
+def _wrist_near_face(pose: Pose, side: str) -> bool:
+    """Fallback 'folded arm': wrist simply up near the face point."""
+    wrist = pose.left_wrist if side == "left" else pose.right_wrist
+    sw = pose.shoulder_width
+    if sw < 1e-6:
+        return False
+    return wrist.distance_to(pose.face_point) <= FOLDED_FACE_MAX_DIST * sw
+
+
 def full_dab_side(pose: Pose) -> Optional[str]:
     """
     Return ``"left"`` or ``"right"`` if ``pose`` is a full dab, else None.
 
     The returned side is the side of the *straight* arm (the person's own
     left/right, as labelled by the pose model).
+
+    Two shapes count: the primary shape (straight diagonal arm + arm
+    folded across the face) and a looser fallback (one wrist clearly up
+    and out + the other wrist up at the face, elbow angles ignored).
+    Both require the non-raised wrist to be at the face, so waving with
+    one hand while the other arm hangs down never counts.
     """
     if _arm_is_straight_and_up(pose, "left") and _arm_is_folded_across_face(pose, "right"):
         return "left"
     if _arm_is_straight_and_up(pose, "right") and _arm_is_folded_across_face(pose, "left"):
+        return "right"
+    # Fallback shape.
+    if _arm_is_raised_and_out(pose, "left") and _wrist_near_face(pose, "right"):
+        return "left"
+    if _arm_is_raised_and_out(pose, "right") and _wrist_near_face(pose, "left"):
         return "right"
     return None
 
@@ -177,9 +226,19 @@ def is_full_dab(pose: Pose) -> bool:
 
 
 def dab_diagnostics(pose: Pose) -> dict:
-    """Per-condition pass/fail for a pose, for on-screen self-diagnosis."""
-    straight = {side: _arm_is_straight_and_up(pose, side) for side in ("left", "right")}
-    folded = {side: _arm_is_folded_across_face(pose, side) for side in ("left", "right")}
+    """Per-condition pass/fail for a pose, for on-screen self-diagnosis.
+
+    ``straight``/``folded`` reflect both the primary and fallback shapes,
+    so a Y means that side satisfies its half of *some* counting shape.
+    """
+    straight = {
+        side: _arm_is_straight_and_up(pose, side) or _arm_is_raised_and_out(pose, side)
+        for side in ("left", "right")
+    }
+    folded = {
+        side: _arm_is_folded_across_face(pose, side) or _wrist_near_face(pose, side)
+        for side in ("left", "right")
+    }
     side = full_dab_side(pose)
     def yn(b):
         return "Y" if b else "N"

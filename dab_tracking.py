@@ -211,6 +211,60 @@ def draw_hand_brackets(frame, pose: Pose, dab_side: str | None) -> None:
             cv2.line(frame, corner, (corner[0], corner[1] - sy * arm_len), colour, 2)
 
 
+def _px(frame, point: Point) -> tuple:
+    h, w = frame.shape[:2]
+    return int(point.x * w), int(point.y * h)
+
+
+def draw_skeleton(frame, pose: Pose) -> None:
+    """Dots + connecting lines for the tracked landmarks, always on, so
+    the user can see whether tracking actually follows their arms.
+    If the dots are not on your hands/elbows, the dab cannot count."""
+    lines = [
+        (pose.left_shoulder, pose.right_shoulder),
+        (pose.left_shoulder, pose.left_elbow),
+        (pose.left_elbow, pose.left_wrist),
+        (pose.right_shoulder, pose.right_elbow),
+        (pose.right_elbow, pose.right_wrist),
+    ]
+    for a, b in lines:
+        cv2.line(frame, _px(frame, a), _px(frame, b), (255, 220, 0), 3, cv2.LINE_AA)
+    dots = [
+        pose.left_shoulder, pose.right_shoulder,
+        pose.left_elbow, pose.right_elbow,
+        pose.left_wrist, pose.right_wrist,
+    ]
+    for point in dots:
+        cv2.circle(frame, _px(frame, point), 7, (0, 255, 255), -1, cv2.LINE_AA)
+        cv2.circle(frame, _px(frame, point), 7, (0, 0, 0), 1, cv2.LINE_AA)
+    if pose.nose is not None:
+        cv2.circle(frame, _px(frame, pose.nose), 7, (255, 0, 255), -1, cv2.LINE_AA)
+        cv2.circle(frame, _px(frame, pose.nose), 7, (0, 0, 0), 1, cv2.LINE_AA)
+
+
+def draw_framing_guide(frame) -> None:
+    """Guide rectangle inset ~8% from the edges: keep your head and both
+    hands inside it, with margin, for the whole dab."""
+    h, w = frame.shape[:2]
+    x0, y0 = int(w * 0.08), int(h * 0.08)
+    x1, y1 = int(w * 0.92), int(h * 0.92)
+    cv2.rectangle(frame, (x0, y0), (x1, y1), (120, 255, 120), 2)
+
+
+def draw_banner(frame, text: str, y: int, colour=(0, 80, 255)) -> None:
+    """Big readable warning banner across the top area, auto-sized to fit."""
+    h, w = frame.shape[:2]
+    font = cv2.FONT_HERSHEY_SIMPLEX
+    scale = 0.9
+    (tw, th), _ = cv2.getTextSize(text, font, scale, 2)
+    if tw > w - 32:
+        scale *= (w - 32) / tw
+        (tw, th), _ = cv2.getTextSize(text, font, scale, 2)
+    x = max(16, (w - tw) // 2)
+    cv2.rectangle(frame, (x - 10, y - th - 10), (x + tw + 10, y + 10), (0, 0, 0), -1)
+    cv2.putText(frame, text, (x, y), font, scale, colour, 2, cv2.LINE_AA)
+
+
 def draw_speed_meter(frame, tracker: DabTracker) -> None:
     """Live wrist-speed bar; white tick marks the required full-dab speed."""
     h, w = frame.shape[:2]
@@ -268,6 +322,7 @@ def main() -> int:
             result = landmarker.detect_for_video(image, int((now - start) * 1000))
 
             dab_side = None
+            pose = None
             if result.pose_landmarks:
                 pose = pose_from_landmarks(result.pose_landmarks[0])
                 dab_side = full_dab_side(pose)
@@ -282,6 +337,7 @@ def main() -> int:
                     print(f"{event.kind.upper()} DAB ({event.side}) "
                           f"speed {event.speed:.1f}  |  full {tracker.full_count}  "
                           f"half {tracker.half_count}")
+                draw_skeleton(frame, pose)
                 draw_hand_brackets(frame, pose, dab_side)
                 if args.debug:
                     diag = dab_diagnostics(pose)
@@ -301,11 +357,29 @@ def main() -> int:
                           f"half needs {tracker.half_min_speed:.2f} over "
                           f"{tracker.half_min_distance:.2f} sw)  pose={dab_side}")
                 if tracker.too_slow:
-                    cv2.putText(frame, "too slow - snap it!", (16, 44),
+                    cv2.putText(frame, "too slow - snap it!", (16, 118),
                                 cv2.FONT_HERSHEY_SIMPLEX, 0.9, (0, 80, 255), 2,
                                 cv2.LINE_AA)
             else:
                 dab_side = None
+
+            # Framing guidance is always on: most 'it never counts'
+            # reports are really 'the camera cannot see the whole dab'.
+            draw_framing_guide(frame)
+            if pose is None:
+                draw_banner(
+                    frame,
+                    "No person detected - face the camera, good light, step back",
+                    76,
+                )
+            elif pose.shoulder_width > 0.42 or (
+                pose.nose is not None and pose.nose.y < 0.06
+            ):
+                draw_banner(
+                    frame,
+                    "TOO CLOSE - step back until head + both hands fit with margin",
+                    76,
+                )
 
             overlay.draw(frame, now)
             draw_speed_meter(frame, tracker)

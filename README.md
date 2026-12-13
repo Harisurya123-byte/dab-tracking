@@ -30,11 +30,34 @@ environment, install the requirements and start the tracker.
 
 Press **Q** or **Escape** to quit.
 
+## Framing (this is the part that makes it work)
+
+Stand **6-8 feet back** from the camera, facing it, with good light in
+front of you. A green **guide box** is drawn on the video: keep your
+**head and both hands inside the box, with margin**, for the whole dab.
+If your straight hand leaves the top or side of the frame, the tracker
+loses the wrist at the exact moment it should count.
+
+Quick check before dabbing: raise both arms in a Y. Both hands and your
+head should be inside the guide box, and the yellow skeleton dots (see
+below) should sit on your shoulders, elbows and wrists. If the screen
+says **TOO CLOSE**, step back. If it says **No person detected**, face
+the camera, improve the light, and step back.
+
 ## What you see
 
 - A **HUSS** popup next to the hand that made the move, each in its own
   colour, tilt and size. It floats up and fades after about two seconds, and
   quick successive dabs stack up their own popups.
+- A **skeleton overlay**: yellow dots on your nose, shoulders, elbows
+  and wrists, connected by lines, always on. If the dots are not
+  following your arms, tracking is failing (usually framing or light)
+  and no dab can count until they do.
+- A green **framing guide box** inset from the edges, plus clear
+  warnings: **TOO CLOSE - step back until head + both hands fit with
+  margin** when you fill too much of the frame, and **No person
+  detected - face the camera, good light, step back** when no pose is
+  found at all.
 - **Corner-bracket boxes** around each hand. The straight arm's hand turns
   **gold** while you are holding a full dab.
 - `too slow - snap it!` if your pose is a correct dab but you moved into
@@ -52,6 +75,13 @@ Press **Q** or **Escape** to quit.
   wrist has already decelerated). Speed is measured relative to your
   shoulders, so walking or leaning does not count. You must drop out of
   the pose briefly before the next dab can count.
+  The pose rules are deliberately forgiving (elbow at least 120 degrees,
+  wrist only needs to be modestly above and out from the shoulder,
+  folded wrist within 1.3 shoulder widths of your face), and there is a
+  **fallback shape**: one wrist clearly up and out while the other wrist
+  is up at your face counts even if the elbow angles track badly. Both
+  shapes require the other wrist at your face, so waving with one hand
+  while the other arm hangs down never counts.
 - **Half dab** - both wrists swipe to the same side, each moving about a
   third of a shoulder width, at **1.4 shoulder widths per second** by
   default. If the swipe ends in a full dab pose, a full dab counts
@@ -85,7 +115,7 @@ See `sounds/README.md`.
 
 | File | What it is |
 | --- | --- |
-| `dab_tracking.py` | Camera app: model loading, main loop, drawing (popups, hand brackets, speed meter), sound |
+| `dab_tracking.py` | Camera app: model loading, main loop, drawing (skeleton overlay, framing guide and warnings, popups, hand brackets, speed meter), sound |
 | `dabs.py` | Pure pose and speed detection logic. No camera or model imports, unit-testable |
 | `tests/test_dabs.py` | Camera-free pytest tests for the detection logic |
 | `sounds/` | Sound files played on a dab, plus a README |
