@@ -166,3 +166,55 @@ def test_slightly_bent_straight_arm_still_counts():
     events = tracker.update(bent, 0.05)
     assert [e.kind for e in events] == ["full"]
     assert tracker.full_count == 1
+
+# --- v2: fallback shape + still rejecting non-dabs ----------------------------
+
+def test_fallback_shape_counts_when_fast():
+    """Elbow tracked as strongly bent (~102 deg, below the 120 deg primary
+    rule), but the wrist is clearly up/out and the other wrist is at the
+    face. The fallback shape must count this fast dab."""
+    fallback = Pose(
+        left_shoulder=Point(0.60, 0.40), right_shoulder=Point(0.40, 0.40),
+        left_elbow=Point(0.85, 0.40), right_elbow=Point(0.45, 0.55),
+        left_wrist=Point(0.90, 0.16), right_wrist=Point(0.55, 0.30),
+        nose=Point(0.50, 0.30),
+    )
+    assert full_dab_side(fallback) == "left"
+    tracker = DabTracker()
+    tracker.update(neutral(), 0.00)
+    events = tracker.update(fallback, 0.05)
+    assert [e.kind for e in events] == ["full"]
+    assert tracker.full_count == 1
+
+def test_wave_with_other_arm_down_does_not_count():
+    """One hand raised high (a wave) with the other arm hanging down:
+    the down wrist is far from the face, so neither shape may count it,
+    however fast the wave is."""
+    wave = Pose(
+        left_shoulder=Point(0.60, 0.40), right_shoulder=Point(0.40, 0.40),
+        left_elbow=Point(0.75, 0.28), right_elbow=Point(0.35, 0.55),
+        left_wrist=Point(0.90, 0.16), right_wrist=Point(0.35, 0.70),
+        nose=Point(0.50, 0.30),
+    )
+    assert full_dab_side(wave) is None
+    assert not is_full_dab(wave)
+    tracker = DabTracker()
+    tracker.update(neutral(), 0.00)
+    assert tracker.update(wave, 0.05) == []
+    assert tracker.full_count == 0
+
+def test_bent_arm_125_degree_dab_counts():
+    """~125-degree elbow on the straight arm (between the old 135 deg rule
+    and the new 120 deg rule), otherwise a correct fast dab."""
+    bent = Pose(
+        left_shoulder=Point(0.60, 0.40), right_shoulder=Point(0.40, 0.40),
+        left_elbow=Point(0.813, 0.358), right_elbow=Point(0.45, 0.55),
+        left_wrist=Point(0.90, 0.16), right_wrist=Point(0.55, 0.30),
+        nose=Point(0.50, 0.30),
+    )
+    assert full_dab_side(bent) == "left"
+    tracker = DabTracker()
+    tracker.update(neutral(), 0.00)
+    events = tracker.update(bent, 0.05)
+    assert [e.kind for e in events] == ["full"]
+    assert tracker.full_count == 1
