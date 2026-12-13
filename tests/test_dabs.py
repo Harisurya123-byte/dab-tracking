@@ -121,3 +121,48 @@ def test_swipe_into_full_dab_counts_full_not_half():
     events = tracker.update(dab_left_straight(), 0.05)
     assert [e.kind for e in events] == ["full"]
     assert tracker.half_count == 0
+
+# --- peak-speed window + forgiving geometry (live-user fixes) ----------------
+
+def test_peak_speed_window_counts_dab_entered_after_deceleration():
+    """Wrist snaps fast, arrives, then the pose only becomes valid a few
+    frames later at low instantaneous speed. Judging the entry frame alone
+    read this as 'too slow'; the peak over the recent window must count it."""
+    tracker = DabTracker()
+    # Left arm already up near its dab position, right arm still down:
+    # not yet a full-dab pose (nothing folded across the face).
+    pre_dab = Pose(
+        left_shoulder=Point(0.60, 0.40), right_shoulder=Point(0.40, 0.40),
+        left_elbow=Point(0.75, 0.28), right_elbow=Point(0.35, 0.55),
+        left_wrist=Point(0.88, 0.20), right_wrist=Point(0.35, 0.70),
+        nose=Point(0.50, 0.30),
+    )
+    assert full_dab_side(pre_dab) is None
+    tracker.update(neutral(), 0.00)
+    tracker.update(pre_dab, 0.05)   # the fast snap happens here
+    tracker.update(pre_dab, 0.20)   # wrist has arrived / decelerated
+    tracker.update(pre_dab, 0.33)
+    # Pose becomes valid only now (folded arm completes it); the straight
+    # wrist barely moves on this frame, so instantaneous speed is low...
+    events = tracker.update(dab_left_straight(), 0.48)
+    assert tracker.left_speed < tracker.min_speed
+    # ...but the peak snap speed inside the window still counts the dab.
+    assert [e.kind for e in events] == ["full"]
+    assert tracker.full_count == 1
+    assert tracker.too_slow is False
+
+def test_slightly_bent_straight_arm_still_counts():
+    """A real dab's 'straight' arm is rarely locked at 150+ degrees.
+    ~140-degree elbow, otherwise a correct fast dab, must count."""
+    bent = Pose(
+        left_shoulder=Point(0.60, 0.40), right_shoulder=Point(0.40, 0.40),
+        left_elbow=Point(0.794, 0.335), right_elbow=Point(0.45, 0.55),
+        left_wrist=Point(0.90, 0.16), right_wrist=Point(0.55, 0.30),
+        nose=Point(0.50, 0.30),
+    )
+    assert full_dab_side(bent) == "left"
+    tracker = DabTracker()
+    tracker.update(neutral(), 0.00)
+    events = tracker.update(bent, 0.05)
+    assert [e.kind for e in events] == ["full"]
+    assert tracker.full_count == 1
